@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>H2D Capture</title>
+    <link rel="stylesheet" href="popup.css">
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <h1>H2D Capture</h1>
+          <p id="tabMeta">Preparing current tab</p>
+        </div>
+      </header>
+
+      <section class="capture-panel">
+        <div class="segmented" role="radiogroup" aria-label="Capture area">
+          <label>
+            <input type="radio" name="captureMode" value="full" checked>
+            <span>Full page</span>
+          </label>
+          <label>
+            <input type="radio" name="captureMode" value="viewport">
+            <span>Viewport</span>
+          </label>
+        </div>
+
+        <label class="check-row" for="includeEditable">
+          <input id="includeEditable" type="checkbox" checked>
+          <span>Include editable layer map</span>
+        </label>
+
+        <button id="captureButton" type="button">Create H2D</button>
+      </section>
+
+      <p id="status" role="status">Open your frontend page, then capture it here.</p>
+    </main>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

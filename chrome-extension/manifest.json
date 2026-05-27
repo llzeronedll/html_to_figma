@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "H2D Capture for Figma",
+  "description": "Capture the current browser viewport as an H2D v2 package for the HTML to Figma Importer plugin.",
+  "version": "0.1.0",
+  "permissions": ["activeTab", "scripting", "tabs", "downloads"],
+  "action": {
+    "default_title": "Create H2D",
+    "default_popup": "popup.html"
+  }
+}

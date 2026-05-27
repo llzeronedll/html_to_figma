@@ -1,0 +1,1515 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HTML to Figma Importer</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: var(--figma-color-bg, #ffffff);
+        --bg-subtle: var(--figma-color-bg-secondary, #f5f5f5);
+        --border: var(--figma-color-border, #d9d9d9);
+        --text: var(--figma-color-text, #1f1f1f);
+        --muted: var(--figma-color-text-secondary, #6b6b6b);
+        --accent: var(--figma-color-bg-brand, #18a0fb);
+        --accent-text: var(--figma-color-text-onbrand, #ffffff);
+        --danger: var(--figma-color-text-danger, #d93025);
+        --radius: 8px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-width: 320px;
+        background: var(--bg);
+        color: var(--text);
+        font: 12px/1.45 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      .check-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 28px;
+        color: var(--muted);
+      }
+
+      .check-row input {
+        width: 14px;
+        height: 14px;
+        margin: 0;
+      }
+
+      .shell {
+        display: grid;
+        grid-template-rows: auto auto 1fr auto;
+        min-height: 100vh;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 14px 16px 10px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #31a854;
+      }
+
+      .tabs {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 6px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .tab {
+        min-height: 32px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--text);
+        cursor: pointer;
+      }
+
+      .tab[aria-selected="true"] {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-text);
+      }
+
+      main {
+        padding: 14px 16px 16px;
+        overflow: auto;
+      }
+
+      .panel {
+        display: none;
+        gap: 12px;
+      }
+
+      .panel.active {
+        display: grid;
+      }
+
+      .field {
+        display: grid;
+        gap: 6px;
+      }
+
+      label {
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 550;
+      }
+
+      .drop {
+        display: grid;
+        place-items: center;
+        min-height: 118px;
+        padding: 16px;
+        border: 1px dashed var(--border);
+        border-radius: var(--radius);
+        background: var(--bg-subtle);
+        text-align: center;
+        transition: border-color 160ms ease, background 160ms ease;
+      }
+
+      .drop.dragging {
+        border-color: var(--accent);
+        background: color-mix(in srgb, var(--accent) 10%, var(--bg));
+      }
+
+      .drop input {
+        position: absolute;
+        inline-size: 1px;
+        block-size: 1px;
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .file-button {
+        display: inline-grid;
+        place-items: center;
+        min-height: 32px;
+        padding: 0 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--text);
+        cursor: pointer;
+      }
+
+      .file-name {
+        min-height: 18px;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .inline {
+        display: grid;
+        grid-template-columns: 1fr 110px;
+        align-items: end;
+        gap: 10px;
+      }
+
+      .input {
+        width: 100%;
+        min-height: 32px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        background: var(--bg);
+        color: var(--text);
+        padding: 0 9px;
+      }
+
+      .actions {
+        display: flex;
+        gap: 8px;
+        padding-top: 4px;
+      }
+
+      .primary,
+      .secondary {
+        min-height: 34px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        padding: 0 12px;
+        cursor: pointer;
+      }
+
+      .primary {
+        flex: 1;
+        background: var(--accent);
+        color: var(--accent-text);
+      }
+
+      .primary:disabled {
+        cursor: not-allowed;
+        opacity: 0.55;
+      }
+
+      .secondary {
+        width: 40px;
+        background: var(--bg);
+        border-color: var(--border);
+        color: var(--text);
+      }
+
+      .preview {
+        display: grid;
+        gap: 8px;
+        padding-top: 2px;
+      }
+
+      .preview-box {
+        display: grid;
+        place-items: center;
+        min-height: 132px;
+        max-height: 220px;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background:
+          linear-gradient(45deg, color-mix(in srgb, var(--muted) 12%, transparent) 25%, transparent 25%),
+          linear-gradient(-45deg, color-mix(in srgb, var(--muted) 12%, transparent) 25%, transparent 25%),
+          linear-gradient(45deg, transparent 75%, color-mix(in srgb, var(--muted) 12%, transparent) 75%),
+          linear-gradient(-45deg, transparent 75%, color-mix(in srgb, var(--muted) 12%, transparent) 75%);
+        background-size: 20px 20px;
+        background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+      }
+
+      .preview-box img {
+        display: block;
+        max-width: 100%;
+        max-height: 220px;
+      }
+
+      .meta {
+        min-height: 18px;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+
+      footer {
+        display: grid;
+        gap: 4px;
+        padding: 10px 16px 14px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+      }
+
+      .error {
+        color: var(--danger);
+      }
+
+      .hidden-layout {
+        position: fixed;
+        left: -100000px;
+        top: 0;
+        visibility: hidden;
+        pointer-events: none;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <h1>HTML to Figma Importer</h1>
+        <span class="status-dot" aria-hidden="true"></span>
+      </header>
+
+      <nav class="tabs" aria-label="Import mode">
+        <button class="tab" id="h2dTab" type="button" aria-selected="true">H2D</button>
+        <button class="tab" id="htmlTab" type="button" aria-selected="false">HTML</button>
+        <button class="tab" id="imageTab" type="button" aria-selected="false">Design</button>
+      </nav>
+
+      <main>
+        <section class="panel active" id="h2dPanel" aria-labelledby="h2dTab">
+          <div class="field">
+            <label for="h2dFile">H2D file</label>
+            <div class="drop" data-drop="h2d">
+              <input id="h2dFile" type="file" accept=".h2d,application/json">
+              <label class="file-button" for="h2dFile">Choose H2D</label>
+            </div>
+            <div class="file-name" id="h2dName"></div>
+          </div>
+
+          <div class="preview">
+            <div class="meta" id="h2dMeta"></div>
+          </div>
+
+          <label class="check-row" for="showEditableH2d">
+            <input id="showEditableH2d" type="checkbox">
+            <span>Show editable reconstruction instead of pixel preview</span>
+          </label>
+
+          <div class="actions">
+            <button class="primary" id="importH2d" type="button" disabled>Import H2D</button>
+            <button class="secondary" id="clearH2d" type="button" title="Clear H2D" aria-label="Clear H2D">×</button>
+          </div>
+        </section>
+
+        <section class="panel" id="htmlPanel" aria-labelledby="htmlTab">
+          <div class="field">
+            <label for="htmlFile">HTML file</label>
+            <div class="drop" data-drop="html">
+              <input id="htmlFile" type="file" accept=".html,.htm,text/html">
+              <label class="file-button" for="htmlFile">Choose HTML</label>
+            </div>
+            <div class="file-name" id="htmlName"></div>
+          </div>
+
+          <div class="inline">
+            <div class="field">
+              <label for="viewportWidth">Viewport width</label>
+              <input class="input" id="viewportWidth" type="number" min="320" max="3000" step="10" value="1440">
+            </div>
+            <button class="secondary" id="clearHtml" type="button" title="Clear HTML" aria-label="Clear HTML">×</button>
+          </div>
+
+          <div class="actions">
+            <button class="primary" id="importHtml" type="button" disabled>Import HTML</button>
+          </div>
+
+          <div class="preview">
+            <div class="meta" id="htmlMeta"></div>
+          </div>
+        </section>
+
+        <section class="panel" id="imagePanel" aria-labelledby="imageTab">
+          <div class="field">
+            <label for="imageFile">Design file</label>
+            <div class="drop" data-drop="image">
+              <input id="imageFile" type="file" accept="image/png,image/jpeg,image/gif,image/svg+xml">
+              <label class="file-button" for="imageFile">Choose Design</label>
+            </div>
+            <div class="file-name" id="imageName"></div>
+          </div>
+
+          <div class="preview">
+            <div class="preview-box" id="imagePreview"></div>
+            <div class="meta" id="imageMeta"></div>
+          </div>
+
+          <div class="actions">
+            <button class="primary" id="importImage" type="button" disabled>Import Design</button>
+            <button class="secondary" id="clearImage" type="button" title="Clear design" aria-label="Clear design">×</button>
+          </div>
+        </section>
+      </main>
+
+      <footer>
+        <div id="status">Ready</div>
+      </footer>
+    </div>
+
+    <script>
+      const state = {
+        mode: 'h2d',
+        h2dFile: null,
+        h2dPackage: null,
+        htmlFile: null,
+        htmlText: '',
+        imageFile: null,
+        imageBytes: null,
+        imageDataUrl: '',
+        imageSize: null,
+        svgText: ''
+      };
+      const INVALID_H2D_MESSAGE = 'This is not an H2D package. Create one with h2d-creator.html or use the Design tab.';
+
+      const els = {
+        h2dTab: document.getElementById('h2dTab'),
+        htmlTab: document.getElementById('htmlTab'),
+        imageTab: document.getElementById('imageTab'),
+        h2dPanel: document.getElementById('h2dPanel'),
+        htmlPanel: document.getElementById('htmlPanel'),
+        imagePanel: document.getElementById('imagePanel'),
+        h2dFile: document.getElementById('h2dFile'),
+        htmlFile: document.getElementById('htmlFile'),
+        imageFile: document.getElementById('imageFile'),
+        h2dName: document.getElementById('h2dName'),
+        htmlName: document.getElementById('htmlName'),
+        imageName: document.getElementById('imageName'),
+        h2dMeta: document.getElementById('h2dMeta'),
+        showEditableH2d: document.getElementById('showEditableH2d'),
+        htmlMeta: document.getElementById('htmlMeta'),
+        imageMeta: document.getElementById('imageMeta'),
+        imagePreview: document.getElementById('imagePreview'),
+        importH2d: document.getElementById('importH2d'),
+        importHtml: document.getElementById('importHtml'),
+        importImage: document.getElementById('importImage'),
+        clearH2d: document.getElementById('clearH2d'),
+        clearHtml: document.getElementById('clearHtml'),
+        clearImage: document.getElementById('clearImage'),
+        viewportWidth: document.getElementById('viewportWidth'),
+        status: document.getElementById('status')
+      };
+
+      els.h2dTab.addEventListener('click', () => setMode('h2d'));
+      els.htmlTab.addEventListener('click', () => setMode('html'));
+      els.imageTab.addEventListener('click', () => setMode('image'));
+      els.h2dFile.addEventListener('change', (event) => {
+        const file = event.target.files[0];
+        if (file) readH2dFile(file);
+      });
+      els.htmlFile.addEventListener('change', (event) => {
+        const file = event.target.files[0];
+        if (file) readHtmlFile(file);
+      });
+      els.imageFile.addEventListener('change', (event) => {
+        const file = event.target.files[0];
+        if (file) readImageFile(file);
+      });
+      els.importH2d.addEventListener('click', importH2d);
+      els.importHtml.addEventListener('click', importHtml);
+      els.importImage.addEventListener('click', importDesign);
+      els.clearH2d.addEventListener('click', clearH2d);
+      els.clearHtml.addEventListener('click', clearHtml);
+      els.clearImage.addEventListener('click', clearImage);
+
+      for (const drop of document.querySelectorAll('.drop')) {
+        drop.addEventListener('dragover', (event) => {
+          event.preventDefault();
+          drop.classList.add('dragging');
+        });
+        drop.addEventListener('dragleave', () => drop.classList.remove('dragging'));
+        drop.addEventListener('drop', (event) => {
+          event.preventDefault();
+          drop.classList.remove('dragging');
+          const file = event.dataTransfer.files[0];
+          if (!file) return;
+          if (drop.dataset.drop === 'html') {
+            readHtmlFile(file);
+          } else if (drop.dataset.drop === 'h2d') {
+            readH2dFile(file);
+          } else {
+            readImageFile(file);
+          }
+        });
+      }
+
+      onmessage = (event) => {
+        const message = event.data.pluginMessage;
+        if (!message) return;
+
+        if (message.type === 'error') {
+          setStatus(message.message, true);
+        }
+
+        if (message.type === 'done') {
+          setStatus(message.message || 'Done');
+        }
+
+        if (message.type === 'diagnostics' && message.warnings && message.warnings.length) {
+          const actionableWarnings = message.warnings.filter((warning) => !isRemoteSkippedWarning(warning));
+          const previewWarning = actionableWarnings.find((warning) => /preview/i.test(warning));
+          if (previewWarning || actionableWarnings.length) {
+            setStatus(`Imported with note: ${previewWarning || actionableWarnings[0]}`);
+          } else {
+            setStatus('Imported. Remote fonts/assets were skipped.');
+          }
+        }
+      };
+
+      function setMode(mode) {
+        state.mode = mode;
+        const isH2d = mode === 'h2d';
+        const isHtml = mode === 'html';
+        els.h2dTab.setAttribute('aria-selected', String(isH2d));
+        els.htmlTab.setAttribute('aria-selected', String(isHtml));
+        els.imageTab.setAttribute('aria-selected', String(mode === 'image'));
+        els.h2dPanel.classList.toggle('active', isH2d);
+        els.htmlPanel.classList.toggle('active', isHtml);
+        els.imagePanel.classList.toggle('active', mode === 'image');
+      }
+
+      async function readH2dFile(file) {
+        try {
+          if (isDesignFile(file)) {
+            setMode('image');
+            await readImageFile(file);
+            setStatus('Design file loaded. Use Import Design for direct import.');
+            return;
+          }
+
+          if (!await looksLikeJsonFile(file)) {
+            throw new Error(INVALID_H2D_MESSAGE);
+          }
+
+          const text = await file.text();
+          if (!text.trim().startsWith('{')) {
+            throw new Error(INVALID_H2D_MESSAGE);
+          }
+
+          const packageData = JSON.parse(text);
+          validateH2dPackage(packageData);
+          state.h2dFile = file;
+          state.h2dPackage = packageData;
+          els.h2dName.textContent = file.name;
+          els.h2dMeta.textContent = h2dSummary(packageData, file.size);
+          els.importH2d.disabled = false;
+          setStatus('H2D loaded');
+        } catch (error) {
+          clearH2d();
+          setStatus(error instanceof SyntaxError ? INVALID_H2D_MESSAGE : error.message || String(error), true);
+        }
+      }
+
+      async function readHtmlFile(file) {
+        state.htmlFile = file;
+        state.htmlText = await file.text();
+        els.htmlName.textContent = file.name;
+        els.htmlMeta.textContent = `${formatBytes(file.size)} loaded`;
+        els.importHtml.disabled = !state.htmlText.trim();
+        setStatus('HTML loaded');
+      }
+
+      async function readImageFile(file) {
+        state.imageFile = file;
+        state.imageBytes = new Uint8Array(await file.arrayBuffer());
+        state.svgText = '';
+        state.imageDataUrl = '';
+        state.imageSize = null;
+
+        els.imageName.textContent = file.name;
+        els.imagePreview.textContent = '';
+
+        if (file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) {
+          state.svgText = await file.text();
+          els.imageMeta.textContent = `${formatBytes(file.size)} SVG`;
+          els.importImage.disabled = !state.svgText.trim();
+          setStatus('SVG loaded');
+          return;
+        }
+
+        state.imageDataUrl = await readAsDataUrl(file);
+        const size = await getImageSize(state.imageDataUrl);
+        state.imageSize = size;
+
+        const preview = document.createElement('img');
+        preview.src = state.imageDataUrl;
+        preview.alt = '';
+        els.imagePreview.appendChild(preview);
+
+        els.imageMeta.textContent = `${size.width} × ${size.height}px · ${formatBytes(file.size)}`;
+        els.importImage.disabled = !state.imageBytes.length;
+        setStatus('Design loaded');
+      }
+
+      async function importHtml() {
+        if (!state.htmlText.trim()) return;
+
+        setStatus('Reading HTML layout');
+        els.importHtml.disabled = true;
+
+        try {
+          const width = clamp(parseInt(els.viewportWidth.value, 10) || 1440, 320, 3000);
+          const payload = await htmlToPayload(state.htmlText, state.htmlFile.name, width);
+          parent.postMessage({ pluginMessage: { type: 'import-html', payload } }, '*');
+          setStatus(`${payload.layers.length} layers ready`);
+        } catch (error) {
+          setStatus(error.message || String(error), true);
+        } finally {
+          els.importHtml.disabled = !state.htmlText.trim();
+        }
+      }
+
+      async function importH2d() {
+        if (!state.h2dPackage) return;
+
+        setStatus('Importing H2D');
+        els.importH2d.disabled = true;
+
+        try {
+          parent.postMessage({
+            pluginMessage: {
+              type: 'import-h2d',
+              package: state.h2dPackage,
+              options: {
+                editableVisible: els.showEditableH2d.checked
+              }
+            }
+          }, '*');
+        } catch (error) {
+          setStatus(error.message || String(error), true);
+        } finally {
+          els.importH2d.disabled = !state.h2dPackage;
+        }
+      }
+
+      async function importDesign() {
+        if (!state.imageFile) return;
+
+        setStatus('Importing design');
+        els.importImage.disabled = true;
+
+        try {
+          if (state.svgText) {
+            parent.postMessage({
+              pluginMessage: {
+                type: 'import-svg',
+                name: state.imageFile.name,
+                svg: state.svgText
+              }
+            }, '*');
+          } else {
+            if (!state.imageBytes || !state.imageBytes.length) {
+              throw new Error('Design file is empty.');
+            }
+
+            let bytes = state.imageBytes;
+            let size = state.imageSize;
+
+            if (size && Math.max(size.width, size.height) > 4096) {
+              const scaled = await downscaleImage(state.imageDataUrl, size);
+              bytes = scaled.bytes;
+              size = scaled.size;
+            }
+
+            parent.postMessage({
+              pluginMessage: {
+                type: 'import-image',
+                name: state.imageFile.name,
+                bytes,
+                width: size ? size.width : undefined,
+                height: size ? size.height : undefined
+              }
+            }, '*');
+          }
+        } catch (error) {
+          setStatus(error.message || String(error), true);
+        } finally {
+          els.importImage.disabled = !state.imageFile;
+        }
+      }
+
+      function clearHtml() {
+        state.htmlFile = null;
+        state.htmlText = '';
+        els.htmlFile.value = '';
+        els.htmlName.textContent = '';
+        els.htmlMeta.textContent = '';
+        els.importHtml.disabled = true;
+        setStatus('Ready');
+      }
+
+      function clearH2d() {
+        state.h2dFile = null;
+        state.h2dPackage = null;
+        els.h2dFile.value = '';
+        els.h2dName.textContent = '';
+        els.h2dMeta.textContent = '';
+        els.importH2d.disabled = true;
+        setStatus('Ready');
+      }
+
+      function clearImage() {
+        state.imageFile = null;
+        state.imageBytes = null;
+        state.imageDataUrl = '';
+        state.imageSize = null;
+        state.svgText = '';
+        els.imageFile.value = '';
+        els.imageName.textContent = '';
+        els.imageMeta.textContent = '';
+        els.imagePreview.textContent = '';
+        els.importImage.disabled = true;
+        setStatus('Ready');
+      }
+
+      function hasH2dPreview(preview) {
+        if (!preview) {
+          return false;
+        }
+        if (preview.data) {
+          return true;
+        }
+        if (!Array.isArray(preview.tiles)) {
+          return false;
+        }
+        return preview.tiles.some((tile) => tile && tile.data);
+      }
+
+      function validateH2dPackage(packageData) {
+        if (!packageData || packageData.format !== 'h2d') {
+          throw new Error('This is not a valid .h2d file.');
+        }
+
+        const version = Number(packageData.version);
+        if (version !== 1 && version !== 2) {
+          throw new Error('This .h2d version is not supported yet.');
+        }
+
+        const kind = packageData.kind || (packageData.payload ? 'html' : '');
+        if (!['html', 'image', 'svg'].includes(kind)) {
+          throw new Error('Unsupported .h2d type.');
+        }
+
+        if (version === 2) {
+          if (kind !== 'html') {
+            throw new Error('Only H2D v2 HTML packages are supported.');
+          }
+
+          if (!hasH2dPreview(packageData.preview)) {
+            throw new Error('H2D v2 package is missing its pixel preview.');
+          }
+
+          if (!packageData.editable || !Array.isArray(packageData.editable.layers)) {
+            throw new Error('H2D v2 package is missing editable layers.');
+          }
+          return;
+        }
+
+        if (kind === 'html' && (!packageData.payload || !Array.isArray(packageData.payload.layers))) {
+          throw new Error('H2D HTML payload is missing layers.');
+        }
+
+        if (kind === 'image' && !packageData.data) {
+          throw new Error('H2D image package is missing image data.');
+        }
+
+        if (kind === 'svg' && !packageData.svg) {
+          throw new Error('H2D SVG package is missing SVG content.');
+        }
+      }
+
+      function h2dSummary(packageData, size) {
+        const kind = packageData.kind || (packageData.payload ? 'html' : 'unknown');
+        if (Number(packageData.version) === 2) {
+          const viewport = packageData.viewport || packageData.preview || {};
+          const layers = packageData.editable && Array.isArray(packageData.editable.layers)
+            ? packageData.editable.layers.length
+            : 0;
+          const preview = packageData.preview || {};
+          const tileCount = Array.isArray(preview.tiles) ? preview.tiles.length : 0;
+          const previewLabel = tileCount
+            ? `tiled pixel preview (${tileCount})`
+            : 'pixel preview';
+          const warnings = packageData.diagnostics && Array.isArray(packageData.diagnostics.warnings)
+            ? packageData.diagnostics.warnings
+            : [];
+          const actionableWarnings = warnings.filter((warning) => !isRemoteSkippedWarning(warning));
+          const remoteSkippedCount = warnings.length - actionableWarnings.length;
+          const warningLabel = actionableWarnings.length
+            ? ` · ${actionableWarnings.length} warning${actionableWarnings.length === 1 ? '' : 's'}`
+            : remoteSkippedCount
+              ? ' · remote assets skipped'
+              : '';
+          return `v2 ${previewLabel} · ${layers} editable layers · ${Math.round(viewport.width || 0)} × ${Math.round(viewport.height || 0)}px · ${formatBytes(size)}${warningLabel}`;
+        }
+
+        if (kind === 'html') {
+          const payload = packageData.payload || {};
+          const count = Array.isArray(payload.layers) ? payload.layers.length : 0;
+          return `${count} layers · ${Math.round(payload.width || 0)} × ${Math.round(payload.height || 0)}px · ${formatBytes(size)}`;
+        }
+
+        if (kind === 'image') {
+          return `${Math.round(packageData.width || 0)} × ${Math.round(packageData.height || 0)}px · ${formatBytes(size)}`;
+        }
+
+        return `SVG · ${formatBytes(size)}`;
+      }
+
+      async function looksLikeJsonFile(file) {
+        const bytes = new Uint8Array(await file.slice(0, 64).arrayBuffer());
+        for (let index = 0; index < bytes.length; index += 1) {
+          const byte = bytes[index];
+          if (byte === 9 || byte === 10 || byte === 13 || byte === 32) {
+            continue;
+          }
+          return byte === 123;
+        }
+        return false;
+      }
+
+      function isDesignFile(file) {
+        return /^image\//.test(file.type || '') || /\.(png|jpe?g|gif|svg)$/i.test(file.name || '');
+      }
+
+      function isRemoteSkippedWarning(warning) {
+        return /^Remote .* was not fetched:/i.test(String(warning || ''));
+      }
+
+      async function htmlToPayload(html, fileName, viewportWidth) {
+        const cleanHtml = sanitizeHtml(html);
+        const iframe = document.createElement('iframe');
+        iframe.className = 'hidden-layout';
+        iframe.width = viewportWidth;
+        iframe.height = 900;
+        iframe.srcdoc = cleanHtml;
+        document.body.appendChild(iframe);
+
+        await new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('HTML took too long to render.')), 5000);
+          iframe.onload = () => {
+            clearTimeout(timeout);
+            resolve();
+          };
+        });
+
+        const doc = iframe.contentDocument;
+        const win = iframe.contentWindow;
+
+        if (doc.fonts && doc.fonts.ready) {
+          await Promise.race([
+            doc.fonts.ready,
+            new Promise((resolve) => setTimeout(resolve, 800))
+          ]);
+        }
+
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+
+        const rootRect = getPageRect(doc, win, viewportWidth, 900);
+        iframe.style.width = `${rootRect.width}px`;
+        iframe.style.height = `${Math.min(rootRect.height, 20000)}px`;
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+
+        const layers = [];
+        const background = getDocumentBackground(doc, win);
+        await collectElementLayers(doc.body || doc.documentElement, win, rootRect, layers);
+        collectTextLayers(doc.body || doc.documentElement, win, rootRect, layers);
+
+        iframe.remove();
+
+        layers.sort((a, b) => {
+          if (a.z !== b.z) return a.z - b.z;
+          if (a.kind === b.kind) return 0;
+          if (a.kind === 'rect') return -1;
+          if (b.kind === 'rect') return 1;
+          return 0;
+        });
+
+        return {
+          name: fileName || 'Imported HTML',
+          width: Math.round(rootRect.width),
+          height: Math.round(rootRect.height),
+          background,
+          layers: layers.slice(0, 1500)
+        };
+      }
+
+      function sanitizeHtml(html) {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+
+        for (const node of doc.querySelectorAll('script, noscript')) {
+          node.remove();
+        }
+
+        for (const element of doc.querySelectorAll('*')) {
+          for (const attribute of Array.from(element.attributes)) {
+            if (/^on/i.test(attribute.name)) {
+              element.removeAttribute(attribute.name);
+            }
+          }
+        }
+
+        let serialized = '<!doctype html>' + doc.documentElement.outerHTML;
+        serialized = serialized.replace(/<\/head>/i, '<style>html,body{min-width:0!important;}*{box-sizing:border-box;}</style></head>');
+        return serialized;
+      }
+
+      function getPageRect(doc, win, viewportWidth, viewportHeight) {
+        const body = doc.body;
+        const root = doc.documentElement;
+        const contentBottom = getContentBottom(doc, win);
+        const scrollHeight = Math.max(
+          body ? body.scrollHeight : 0,
+          root ? root.scrollHeight : 0,
+          body ? body.offsetHeight : 0,
+          root ? root.offsetHeight : 0
+        );
+        const height = scrollHeight > viewportHeight + 2
+          ? scrollHeight
+          : contentBottom || scrollHeight || viewportHeight;
+        const width = Math.max(
+          viewportWidth,
+          body ? body.scrollWidth : 0,
+          root ? root.scrollWidth : 0
+        );
+
+        return {
+          x: 0,
+          y: 0,
+          width: clamp(width, 1, 10000),
+          height: clamp(height, 1, 20000)
+        };
+      }
+
+      function getContentBottom(doc, win) {
+        if (!doc.body) return 0;
+        let bottom = 0;
+        const elements = [doc.body].concat(Array.from(doc.body.querySelectorAll('*')));
+
+        for (const element of elements) {
+          const style = win.getComputedStyle(element);
+          if (!isRenderable(style)) continue;
+
+          const rect = element.getBoundingClientRect();
+          if (rect.width < 0.5 || rect.height < 0.5) continue;
+
+          bottom = Math.max(bottom, rect.bottom);
+        }
+
+        return Math.ceil(bottom);
+      }
+
+      function getDocumentBackground(doc, win) {
+        const bodyColor = parseCssColor(win.getComputedStyle(doc.body).backgroundColor);
+        if (bodyColor) return bodyColor;
+        const rootColor = parseCssColor(win.getComputedStyle(doc.documentElement).backgroundColor);
+        return rootColor || { r: 1, g: 1, b: 1, a: 1 };
+      }
+
+      function captureImgElementToDataUrl(imgElement) {
+        try {
+          if (!imgElement.complete || imgElement.naturalWidth === 0) return '';
+          const w = imgElement.naturalWidth;
+          const h = imgElement.naturalHeight;
+          if (w < 1 || h < 1) return '';
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          canvas.getContext('2d').drawImage(imgElement, 0, 0);
+          return canvas.toDataURL('image/png');
+        } catch (e) {
+          return '';
+        }
+      }
+
+      async function fetchUrlAsDataUrl(url) {
+        try {
+          const response = await fetch(url, { mode: 'cors' });
+          if (!response.ok) return '';
+          const blob = await response.blob();
+          return await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result || '');
+            reader.onerror = () => resolve('');
+            reader.readAsDataURL(blob);
+          });
+        } catch (e) {
+          return '';
+        }
+      }
+
+      async function cssGradientToDataUrl(cssValue, width, height) {
+        const w = Math.max(1, Math.round(width));
+        const h = Math.max(1, Math.round(height));
+        const escaped = cssValue.replace(/"/g, "'");
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${w}px;height:${h}px;background:${escaped};"></div></foreignObject></svg>`;
+        const svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              canvas.getContext('2d').drawImage(img, 0, 0);
+              resolve(canvas.toDataURL('image/png'));
+            } catch (e) {
+              resolve('');
+            }
+          };
+          img.onerror = () => resolve('');
+          img.src = svgDataUrl;
+        });
+      }
+
+      async function getBackgroundImageDataUrl(cssValue, rect) {
+        if (!cssValue || cssValue === 'none') return '';
+
+        const dataUrlMatch = cssValue.match(/url\(["']?(data:[^"')]+)["']?\)/i);
+        if (dataUrlMatch) return dataUrlMatch[1];
+
+        if (/gradient\s*\(/i.test(cssValue)) {
+          return cssGradientToDataUrl(cssValue, rect.width, rect.height);
+        }
+
+        const urlMatch = cssValue.match(/url\(["']?([^"')]+)["']?\)/i);
+        if (urlMatch) {
+          const url = urlMatch[1].trim();
+          if (url && !url.startsWith('#')) {
+            return fetchUrlAsDataUrl(url);
+          }
+        }
+
+        return '';
+      }
+
+      const SYSTEM_FONT_NAMES = new Set([
+        'system-ui', '-apple-system', 'blinkmacsystemfont', 'ui-sans-serif',
+        'ui-serif', 'ui-monospace', 'ui-rounded', 'sans-serif', 'serif',
+        'monospace', 'cursive', 'fantasy', 'inherit', 'initial', 'unset'
+      ]);
+
+      function parseFontFamily(value) {
+        if (!value) return '';
+        const candidates = value.split(',').map((f) => f.trim().replace(/['"]/g, ''));
+        for (const name of candidates) {
+          const cleaned = name
+            .replace(/\s+var$/i, '')
+            .replace(/\s+variable$/i, '')
+            .trim();
+          if (cleaned && !SYSTEM_FONT_NAMES.has(cleaned.toLowerCase())) {
+            return cleaned;
+          }
+        }
+        return '';
+      }
+
+      function applyTextTransform(text, transform) {
+        if (!text || !transform || transform === 'none') return text;
+        if (transform === 'uppercase') return text.toUpperCase();
+        if (transform === 'lowercase') return text.toLowerCase();
+        if (transform === 'capitalize') return text.replace(/\b\w/g, (c) => c.toUpperCase());
+        return text;
+      }
+
+      async function collectElementLayers(root, win, rootRect, layers) {
+        if (!root) return;
+        const elements = [root, ...root.querySelectorAll('*')];
+        let order = 0;
+
+        for (const element of elements) {
+          if (isSvgChildElement(element)) continue;
+
+          const style = win.getComputedStyle(element);
+          if (!isRenderable(style)) continue;
+
+          const borders = getBorders(style);
+          const hasBorders = hasVisibleBorders(borders);
+          const rect = element.getBoundingClientRect();
+          if ((rect.width < 0.5 || rect.height < 0.5) && !hasBorders) continue;
+          if (rect.bottom < 0 || rect.right < 0) continue;
+
+          if (isSvgElement(element)) {
+            layers.push({
+              kind: 'svg',
+              name: readableName(element, 'SVG'),
+              x: Math.round(rect.left - rootRect.x),
+              y: Math.round(rect.top - rootRect.y),
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+              opacity: parseFloat(style.opacity || '1'),
+              svg: serializeSvgElement(element),
+              z: order++
+            });
+            continue;
+          }
+
+          const fill = parseCssColor(style.backgroundColor);
+          const opacity = parseFloat(style.opacity || '1');
+          const radius = getRadius(style);
+          const backgroundImage = await getBackgroundImageDataUrl(style.backgroundImage, rect);
+
+          if (fill) {
+            layers.push({
+              kind: 'rect',
+              name: readableName(element, 'Element'),
+              x: Math.round(rect.left - rootRect.x),
+              y: Math.round(rect.top - rootRect.y),
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+              opacity,
+              fill,
+              radius,
+              z: order++
+            });
+          }
+
+          const borderLayers = createBorderLineLayers(element, rect, rootRect, borders, opacity);
+          for (const layer of borderLayers) {
+            layer.z = order++;
+            layers.push(layer);
+          }
+
+          if (backgroundImage) {
+            layers.push(dataUrlLayer({
+              fallbackKind: 'image',
+              name: readableName(element, 'Background image'),
+              x: Math.round(rect.left - rootRect.x),
+              y: Math.round(rect.top - rootRect.y),
+              width: Math.round(rect.width),
+              height: Math.round(rect.height),
+              opacity,
+              radius,
+              dataUrl: backgroundImage,
+              z: order++
+            }));
+          }
+
+          if (element.tagName === 'IMG' && element.currentSrc) {
+            let dataUrl = '';
+            if (element.currentSrc.startsWith('data:')) {
+              dataUrl = element.currentSrc;
+            } else {
+              dataUrl = captureImgElementToDataUrl(element);
+              if (!dataUrl) {
+                dataUrl = await fetchUrlAsDataUrl(element.currentSrc);
+              }
+            }
+            if (dataUrl) {
+              layers.push(dataUrlLayer({
+                fallbackKind: 'image',
+                name: readableName(element, element.getAttribute('alt') || 'Image'),
+                x: Math.round(rect.left - rootRect.x),
+                y: Math.round(rect.top - rootRect.y),
+                width: Math.round(rect.width),
+                height: Math.round(rect.height),
+                opacity,
+                radius,
+                dataUrl,
+                z: order++
+              }));
+            }
+          }
+        }
+      }
+
+      function dataUrlLayer(options) {
+        const mimeType = mimeTypeFromDataUrl(options.dataUrl);
+        const layer = {
+          kind: mimeType === 'image/svg+xml' ? 'svg' : options.fallbackKind,
+          name: options.name,
+          x: options.x,
+          y: options.y,
+          width: options.width,
+          height: options.height,
+          opacity: options.opacity,
+          radius: options.radius,
+          mimeType,
+          z: options.z
+        };
+
+        if (layer.kind === 'svg') {
+          layer.svg = dataUrlToText(options.dataUrl);
+        } else {
+          layer.bytes = dataUrlToBytes(options.dataUrl);
+        }
+
+        return layer;
+      }
+
+      function isSvgElement(element) {
+        return element && String(element.tagName || '').toLowerCase() === 'svg';
+      }
+
+      function isSvgChildElement(element) {
+        if (!element || isSvgElement(element)) return false;
+        return Boolean(element.closest && element.closest('svg'));
+      }
+
+      function serializeSvgElement(element) {
+        const clone = element.cloneNode(true);
+        if (!clone.getAttribute('xmlns')) {
+          clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        }
+        return new XMLSerializer().serializeToString(clone);
+      }
+
+      function collectTextLayers(root, win, rootRect, layers) {
+        if (!root) return;
+        const ownerDocument = root.ownerDocument || document;
+        const walker = ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let order = 100000;
+
+        while (walker.nextNode()) {
+          const node = walker.currentNode;
+          const rawText = node.nodeValue.replace(/\s+/g, ' ').trim();
+          if (!rawText) continue;
+
+          const element = node.parentElement;
+          if (!element) continue;
+
+          const style = win.getComputedStyle(element);
+          const text = applyTextTransform(rawText, style.textTransform);
+          if (!isRenderable(style)) continue;
+
+          const range = ownerDocument.createRange();
+          range.selectNodeContents(node);
+          const rect = range.getBoundingClientRect();
+          range.detach();
+
+          if (rect.width < 0.5 || rect.height < 0.5) continue;
+
+          // Use parent element's width as the text container width.
+          // The element defines where text wraps; the range rect is just the
+          // rendered text ink bounds which is often narrower than the container.
+          const elementRect = element.getBoundingClientRect();
+          const containerWidth = elementRect.width > rect.width
+            ? elementRect.width
+            : rect.width;
+
+          const color = parseCssColor(style.color);
+          layers.push({
+            kind: 'text',
+            name: readableName(element, 'Text'),
+            text,
+            x: Math.round(elementRect.left - rootRect.x),
+            y: Math.round(rect.top - rootRect.y),
+            width: Math.ceil(containerWidth) + 2,
+            height: Math.ceil(rect.height) + 2,
+            opacity: parseFloat(style.opacity || '1'),
+            fill: color || { r: 0, g: 0, b: 0, a: 1 },
+            fontSize: parseFloat(style.fontSize) || 16,
+            fontWeight: parseInt(style.fontWeight, 10) || 400,
+            fontStyle: style.fontStyle,
+            fontFamily: parseFontFamily(style.fontFamily),
+            lineHeight: parseLineHeight(style.lineHeight, parseFloat(style.fontSize) || 16),
+            letterSpacing: parseFloat(style.letterSpacing) || 0,
+            textAlignHorizontal: mapTextAlign(style.textAlign),
+            textDecoration: style.textDecorationLine || '',
+            z: order++
+          });
+        }
+      }
+
+      function getBorders(style) {
+        return {
+          top: getBorderSide(style, 'Top'),
+          right: getBorderSide(style, 'Right'),
+          bottom: getBorderSide(style, 'Bottom'),
+          left: getBorderSide(style, 'Left')
+        };
+      }
+
+      function getBorderSide(style, side) {
+        const width = parseFloat(style[`border${side}Width`] || '0');
+        const borderStyle = style[`border${side}Style`];
+        if (!width || borderStyle === 'none' || borderStyle === 'hidden') {
+          return null;
+        }
+
+        const color = parseCssColor(style[`border${side}Color`]);
+        if (!color) {
+          return null;
+        }
+
+        return { width, color };
+      }
+
+      function hasVisibleBorders(borders) {
+        return Boolean(borders.top || borders.right || borders.bottom || borders.left);
+      }
+
+      function createBorderLineLayers(element, rect, rootRect, borders, opacity) {
+        const layers = [];
+        const x = Math.round(rect.left - rootRect.x);
+        const y = Math.round(rect.top - rootRect.y);
+        const width = Math.max(0.1, Math.round(rect.width));
+        const height = Math.max(0.1, Math.round(rect.height));
+        const name = readableName(element, 'Border');
+
+        if (borders.top) {
+          layers.push(createLineLayerData(`${name} border top`, x, y, width, borders.top.width, borders.top.color, opacity));
+        }
+
+        if (borders.right) {
+          layers.push(createLineLayerData(`${name} border right`, x + width - borders.right.width, y, borders.right.width, height, borders.right.color, opacity));
+        }
+
+        if (borders.bottom) {
+          layers.push(createLineLayerData(`${name} border bottom`, x, y + height - borders.bottom.width, width, borders.bottom.width, borders.bottom.color, opacity));
+        }
+
+        if (borders.left) {
+          layers.push(createLineLayerData(`${name} border left`, x, y, borders.left.width, height, borders.left.color, opacity));
+        }
+
+        return layers;
+      }
+
+      function createLineLayerData(name, x, y, width, height, color, opacity) {
+        return {
+          kind: 'line',
+          name,
+          x: Math.round(x),
+          y: Math.round(y),
+          width: Math.max(0.1, width),
+          height: Math.max(0.1, height),
+          opacity,
+          fill: color
+        };
+      }
+
+      function getRadius(style) {
+        return {
+          topLeft: parseFloat(style.borderTopLeftRadius) || 0,
+          topRight: parseFloat(style.borderTopRightRadius) || 0,
+          bottomRight: parseFloat(style.borderBottomRightRadius) || 0,
+          bottomLeft: parseFloat(style.borderBottomLeftRadius) || 0
+        };
+      }
+
+      function parseLineHeight(value, fontSize) {
+        if (!value || value === 'normal') {
+          return Math.round(fontSize * 1.2);
+        }
+
+        if (value.endsWith('px')) {
+          return parseFloat(value);
+        }
+
+        const numeric = parseFloat(value);
+        if (!Number.isFinite(numeric)) {
+          return Math.round(fontSize * 1.2);
+        }
+
+        return numeric < 10 ? Math.round(numeric * fontSize) : numeric;
+      }
+
+      function mapTextAlign(value) {
+        if (value === 'center') return 'CENTER';
+        if (value === 'right' || value === 'end') return 'RIGHT';
+        if (value === 'justify') return 'JUSTIFIED';
+        return 'LEFT';
+      }
+
+      function isRenderable(style) {
+        if (!style) return false;
+        if (style.display === 'none') return false;
+        if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+        if (parseFloat(style.opacity || '1') <= 0) return false;
+        return true;
+      }
+
+      function readableName(element, fallback) {
+        const id = element.id ? `#${element.id}` : '';
+        const className = typeof element.className === 'string' && element.className
+          ? `.${element.className.trim().split(/\s+/).slice(0, 2).join('.')}`
+          : '';
+        return `${element.tagName.toLowerCase()}${id}${className}` || fallback;
+      }
+
+      function parseCssColor(value) {
+        if (!value || value === 'transparent') {
+          return null;
+        }
+
+        const rgba = value.match(/rgba?\(([^)]+)\)/i);
+        if (rgba) {
+          const colorParts = rgba[1].replace(/\s*\/\s*/, ' ').trim();
+          const parts = colorParts.includes(',')
+            ? colorParts.split(',').map((part) => part.trim())
+            : colorParts.split(/\s+/);
+          const r = parseFloat(parts[0]) / 255;
+          const g = parseFloat(parts[1]) / 255;
+          const b = parseFloat(parts[2]) / 255;
+          const a = parts[3] === undefined ? 1 : parseFloat(parts[3]);
+
+          if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b) || a <= 0) {
+            return null;
+          }
+
+          return {
+            r: clamp(r, 0, 1),
+            g: clamp(g, 0, 1),
+            b: clamp(b, 0, 1),
+            a: clamp(a, 0, 1)
+          };
+        }
+
+        const hex = value.match(/^#([0-9a-f]{3,8})$/i);
+        if (hex) {
+          const h = hex[1];
+          let r, g, b, a = 1;
+          if (h.length === 3 || h.length === 4) {
+            r = parseInt(h[0] + h[0], 16) / 255;
+            g = parseInt(h[1] + h[1], 16) / 255;
+            b = parseInt(h[2] + h[2], 16) / 255;
+            if (h.length === 4) a = parseInt(h[3] + h[3], 16) / 255;
+          } else {
+            r = parseInt(h.slice(0, 2), 16) / 255;
+            g = parseInt(h.slice(2, 4), 16) / 255;
+            b = parseInt(h.slice(4, 6), 16) / 255;
+            if (h.length === 8) a = parseInt(h.slice(6, 8), 16) / 255;
+          }
+          if (a <= 0) return null;
+          return {
+            r: clamp(r, 0, 1),
+            g: clamp(g, 0, 1),
+            b: clamp(b, 0, 1),
+            a: clamp(a, 0, 1)
+          };
+        }
+
+        return null;
+      }
+
+      function dataUrlToBytes(dataUrl) {
+        const base64 = dataUrl.split(',')[1];
+        if (!base64) {
+          return new Uint8Array();
+        }
+
+        const binary = atob(base64);
+        const bytes = new Uint8Array(binary.length);
+        for (let index = 0; index < binary.length; index += 1) {
+          bytes[index] = binary.charCodeAt(index);
+        }
+        return bytes;
+      }
+
+      function dataUrlToText(dataUrl) {
+        const value = String(dataUrl || '');
+        const commaIndex = value.indexOf(',');
+        if (commaIndex === -1) return '';
+
+        const header = value.slice(0, commaIndex);
+        const body = value.slice(commaIndex + 1);
+        if (/;base64/i.test(header)) {
+          const binary = atob(body);
+          const bytes = new Uint8Array(binary.length);
+          for (let index = 0; index < binary.length; index += 1) {
+            bytes[index] = binary.charCodeAt(index);
+          }
+          if (typeof TextDecoder !== 'undefined') {
+            return new TextDecoder('utf-8').decode(bytes);
+          }
+          return binary;
+        }
+
+        try {
+          return decodeURIComponent(body);
+        } catch (error) {
+          return body;
+        }
+      }
+
+      function mimeTypeFromDataUrl(dataUrl) {
+        const match = String(dataUrl || '').match(/^data:([^;,]+)/i);
+        return match ? match[1] : '';
+      }
+
+      function readAsDataUrl(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error || new Error('Could not read file.'));
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function getImageSize(src) {
+        return new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+          image.onerror = () => reject(new Error('Could not read image dimensions.'));
+          image.src = src;
+        });
+      }
+
+      async function downscaleImage(dataUrl, size) {
+        const max = 4096;
+        const scale = max / Math.max(size.width, size.height);
+        const width = Math.max(1, Math.round(size.width * scale));
+        const height = Math.max(1, Math.round(size.height * scale));
+
+        const image = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('Could not resize image.'));
+          img.src = dataUrl;
+        });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0, width, height);
+
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        return {
+          bytes: new Uint8Array(await blob.arrayBuffer()),
+          size: { width, height }
+        };
+      }
+
+      function setStatus(message, isError) {
+        els.status.textContent = message;
+        els.status.classList.toggle('error', Boolean(isError));
+      }
+
+      function formatBytes(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        const kb = bytes / 1024;
+        if (kb < 1024) return `${kb.toFixed(1)} KB`;
+        return `${(kb / 1024).toFixed(1)} MB`;
+      }
+
+      function clamp(value, min, max) {
+        return Math.min(max, Math.max(min, value));
+      }
+    </script>
+  </body>
+</html>
